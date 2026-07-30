@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Maîtrise de la carte — prototype</title>
+<style>
+  :root{ --bg:#0f1420; --panel:#171d2b; --line:#2a3346; --ink:#e7ecf5; --muted:#93a0b8;
+         --accent:#4f9dff; --good:#39c07a; --bad:#ef5a5a; --warn:#f2b544; --gold:#ffcf5c; }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:10px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  h1{font-size:16px;margin:0;font-weight:650}
+  h1 span{color:var(--accent)}
+  .badge{background:linear-gradient(180deg,#2a3450,#1b2236);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:12px}
+  .badge b{color:var(--gold)}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+  select,button,label{font-size:13px}
+  select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+  .chk{display:flex;gap:6px;align-items:center;color:var(--muted);cursor:pointer;user-select:none}
+  .certb{background:var(--gold);color:#2a1c00;border:0;border-radius:8px;padding:6px 12px;font-weight:750;cursor:pointer}
+  #ladder{display:flex;gap:6px;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--line);align-items:center}
+  .lp{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--muted);cursor:pointer;white-space:nowrap;background:var(--panel)}
+  .lp.locked{opacity:.4;cursor:not-allowed}
+  .lp.cur{border-color:var(--accent);color:var(--ink);box-shadow:0 0 0 1px var(--accent) inset}
+  .lp.cert{border-color:var(--good);color:#bff0d6}
+  .lp .k{opacity:.6;margin-right:4px}
+  .rankgroup{font-size:11px;color:var(--muted);margin:0 2px 0 8px;text-transform:uppercase;letter-spacing:.5px}
+  .prompt{padding:12px 18px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  .prompt .ask{font-size:15px;color:var(--muted)}
+  .prompt .target{font-size:24px;font-weight:750}
+  .nextb{margin-left:14px;background:var(--accent);color:#04101f;border:0;border-radius:8px;padding:7px 16px;font-weight:700;cursor:pointer}
+  .stat{color:var(--muted);font-size:13px}
+  .stat b{color:var(--ink)}
+  #feedback{min-height:22px;font-size:14px;padding:0 18px 8px}
+  .exam{color:var(--gold)!important}
+  svg{width:100%;height:calc(100vh - 205px);display:block;cursor:grab;background:radial-gradient(1200px 700px at 50% 35%,#16324f,#0b1622)}
+  .country{fill:#26314a;stroke:#0b1622;stroke-width:.35px}
+  .country:hover{stroke:#eaf1ff;stroke-width:.8px}
+  .country.disputed{stroke-dasharray:2 2;stroke:#7f8aa3}
+  .country.solved{fill:#1f9d74!important}
+  .country.neighbor{fill:#2f6bb0!important}
+  .flash-good{fill:var(--good)!important}
+  .flash-bad{fill:var(--bad)!important}
+  .reveal{fill:#39c07a!important;stroke:#eaf1ff;stroke-width:.9px}
+  .clue{fill:#c98a3a!important;stroke:#ffdca0;stroke-width:.9px}
+  .labels text{fill:#fff;stroke:#08111e;paint-order:stroke;font-weight:650;pointer-events:none;text-anchor:middle;dominant-baseline:middle}
+  .hint{color:var(--muted);font-size:12px;padding:2px 18px 10px}
+  a.reset{color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<header>
+  <h1>Maîtrise <span>de la carte</span></h1>
+  <span class="badge" id="rankBadge">Rang —</span>
+  <div class="controls">
+    <select id="quizMode">
+      <option value="country">Devine : le pays</option>
+      <option value="capital">Devine : la capitale</option>
+    </select>
+    <select id="region"></select>
+    <label class="chk"><input type="checkbox" id="political" checked/> carte colorée</label>
+    <label class="chk"><input type="checkbox" id="micro"/> petits États/îles</label>
+    <label class="chk"><input type="checkbox" id="heat"/> carte de chaleur</label>
+    <label class="chk"><input type="checkbox" id="showNb" checked/> voisins</label>
+    <label class="chk"><input type="checkbox" id="labels"/> tous les noms</label>
+    <button class="certb" id="certifyBtn">Certifier ▶</button>
+  </div>
+</header>
+<div id="ladder"></div>
+<div class="prompt">
+  <div><span class="ask" id="ask">Cliquez :</span> <span class="target" id="target">…</span>
+       <button id="nextBtn" class="nextb" style="display:none">Suivant &#9654;</button></div>
+  <div class="stat" style="margin-left:auto">Score <b id="score">0</b> · Série <b id="streak">0</b> · Record <b id="best">0</b> · Manche <b id="seen">0</b>/<b id="pool">0</b> · Maîtrise <b id="mastery">0%</b> · <a class="reset" id="reset">réinitialiser</a></div>
+</div>
+<div id="feedback"></div>
+<div class="hint" id="hint">Chargement de la carte du monde… (connexion Internet nécessaire au premier chargement). Molette pour zoomer, glisser pour déplacer.</div>
+<div class="wrap"><svg id="map"></svg></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+const COUNTRIES = [{"ne_name": "Algérie", "common_name": "Algérie", "iso_a3": "DZA", "region": "Afrique", "subregion": "Afrique du Nord", "capital": "Alger", "capital_latlon": [36.75, 3.06], "micro": false, "disputed": false}, {"ne_name": "Égypte", "common_name": "Égypte", "iso_a3": "EGY", "region": "Afrique", "subregion": "Afrique du Nord", "capital": "Le Caire", "capital_latlon": [30.04, 31.24], "micro": false, "disputed": false}, {"ne_name": "Libye", "common_name": "Libye", "iso_a3": "LBY", "region": "Afrique", "subregion": "Afrique du Nord", "capital": "Tripoli", "capital_latlon": [32.89, 13.19], "micro": false, "disputed": false}, {"ne_name": "Maroc", "common_name": "Maroc", "iso_a3": "MAR", "region": "Afrique", "subregion": "Afrique du Nord", "capital": "Rabat", "capital_latlon": [34.02, -6.83], "micro": false, "disputed": false}, {"ne_name": "Soudan", "common_name": "Soudan", "iso_a3": "SDN", "region": "Afrique", "subregion": "Afrique du Nord", "capital": "Khartoum", "capital_latlon": [15.5, 32.56], "micro": false, "disputed": false}, {"ne_name": "Tunisie", "common_name": "Tunisie", "iso_a3": "TUN", "region": "Afrique", "subregion": "Afrique du Nord", "capital": "Tunis", "capital_latlon": [36.81, 10.18], "micro": false, "disputed": false}, {"ne_name": "Mauritanie", "common_name": "Mauritanie", "iso_a3": "MRT", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Nouakchott", "capital_latlon": [18.08, -15.98], "micro": false, "disputed": false}, {"ne_name": "Mali", "common_name": "Mali", "iso_a3": "MLI", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Bamako", "capital_latlon": [12.64, -8.0], "micro": false, "disputed": false}, {"ne_name": "Niger", "common_name": "Niger", "iso_a3": "NER", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Niamey", "capital_latlon": [13.51, 2.11], "micro": false, "disputed": false}, {"ne_name": "Nigéria", "common_name": "Nigéria", "iso_a3": "NGA", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Abuja", "capital_latlon": [9.06, 7.49], "micro": false, "disputed": false}, {"ne_name": "Sénégal", "common_name": "Sénégal", "iso_a3": "SEN", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Dakar", "capital_latlon": [14.72, -17.47], "micro": false, "disputed": false}, {"ne_name": "Gambie", "common_name": "Gambie", "iso_a3": "GMB", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Banjul", "capital_latlon": [13.45, -16.58], "micro": false, "disputed": false}, {"ne_name": "Guinée-Bissau", "common_name": "Guinée-Bissau", "iso_a3": "GNB", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Bissau", "capital_latlon": [11.86, -15.6], "micro": false, "disputed": false}, {"ne_name": "Guinée", "common_name": "Guinée", "iso_a3": "GIN", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Conakry", "capital_latlon": [9.64, -13.58], "micro": false, "disputed": false}, {"ne_name": "Sierra Leone", "common_name": "Sierra Leone", "iso_a3": "SLE", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Freetown", "capital_latlon": [8.48, -13.23], "micro": false, "disputed": false}, {"ne_name": "Libéria", "common_name": "Libéria", "iso_a3": "LBR", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Monrovia", "capital_latlon": [6.3, -10.8], "micro": false, "disputed": false}, {"ne_name": "Côte d'Ivoire", "common_name": "Côte d'Ivoire", "iso_a3": "CIV", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Yamoussoukro", "capital_latlon": [6.83, -5.29], "micro": false, "disputed": false}, {"ne_name": "Ghana", "common_name": "Ghana", "iso_a3": "GHA", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Accra", "capital_latlon": [5.6, -0.19], "micro": false, "disputed": false}, {"ne_name": "Togo", "common_name": "Togo", "iso_a3": "TGO", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Lomé", "capital_latlon": [6.13, 1.22], "micro": false, "disputed": false}, {"ne_name": "Bénin", "common_name": "Bénin", "iso_a3": "BEN", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Porto-Novo", "capital_latlon": [6.5, 2.6], "micro": false, "disputed": false}, {"ne_name": "Burkina Faso", "common_name": "Burkina Faso", "iso_a3": "BFA", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Ouagadougou", "capital_latlon": [12.37, -1.53], "micro": false, "disputed": false}, {"ne_name": "Cap-Vert", "common_name": "Cap-Vert", "iso_a3": "CPV", "region": "Afrique", "subregion": "Afrique de l'Ouest", "capital": "Praia", "capital_latlon": [14.92, -23.51], "micro": true, "disputed": false}, {"ne_name": "Cameroun", "common_name": "Cameroun", "iso_a3": "CMR", "region": "Afrique", "subregion": "Afrique centrale", "capital": "Yaoundé", "capital_latlon": [3.85, 11.5], "micro": false, "disputed": false}, {"ne_name": "Tchad", "common_name": "Tchad", "iso_a3": "TCD", "region": "Afrique", "subregion": "Afrique centrale", "capital": "N'Djaména", "capital_latlon": [12.11, 15.04], "micro": false, "disputed": false}, {"ne_name": "République centrafricaine", "common_name": "République centrafricaine", "iso_a3": "CAF", "region": "Afrique", "subregion": "Afrique centrale", "capital": "Bangui", "capital_latlon": [4.36, 18.56], "micro": false, "disputed": false}, {"ne_name": "Gabon", "common_name": "Gabon", "iso_a3": "GAB", "region": "Afrique", "subregion": "Afrique centrale", "capital": "Libreville", "capital_latlon": [0.42, 9.47], "micro": false, "disputed": false}, {"ne_name": "Congo-Brazzaville", "common_name": "Congo-Brazzaville", "iso_a3": "COG", "region": "Afrique", "subregion": "Afrique centrale", "capital": "Brazzaville", "capital_latlon": [-4.27, 15.28], "micro": false, "disputed": false}, {"ne_name": "RD Congo", "common_name": "RD Congo", "iso_a3": "COD", "region": "Afrique", "subregion": "Afrique centrale", "capital": "Kinshasa", "capital_latlon": [-4.32, 15.31], "micro": false, "disputed": false}, {"ne_name": "Guinée équatoriale", "common_name": "Guinée équatoriale", "iso_a3": "GNQ", "region": "Afrique", "subregion": "Afrique centrale", "capital": "Malabo", "capital_latlon": [3.75, 8.78], "micro": false, "disputed": false}, {"ne_name": "Sao Tomé-et-Principe", "common_name": "Sao Tomé-et-Principe", "iso_a3": "STP", "region": "Afrique", "subregion": "Afrique centrale", "capital": "Sao Tomé", "capital_latlon": [0.34, 6.73], "micro": true, "disputed": false}, {"ne_name": "Angola", "common_name": "Angola", "iso_a3": "AGO", "region": "Afrique", "subregion": "Afrique centrale", "capital": "Luanda", "capital_latlon": [-8.84, 13.23], "micro": false, "disputed": false}, {"ne_name": "Éthiopie", "common_name": "Éthiopie", "iso_a3": "ETH", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Addis-Abeba", "capital_latlon": [9.03, 38.74], "micro": false, "disputed": false}, {"ne_name": "Érythrée", "common_name": "Érythrée", "iso_a3": "ERI", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Asmara", "capital_latlon": [15.34, 38.93], "micro": false, "disputed": false}, {"ne_name": "Djibouti", "common_name": "Djibouti", "iso_a3": "DJI", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Djibouti", "capital_latlon": [11.59, 43.15], "micro": false, "disputed": false}, {"ne_name": "Somalie", "common_name": "Somalie", "iso_a3": "SOM", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Mogadiscio", "capital_latlon": [2.05, 45.32], "micro": false, "disputed": false}, {"ne_name": "Kenya", "common_name": "Kenya", "iso_a3": "KEN", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Nairobi", "capital_latlon": [-1.29, 36.82], "micro": false, "disputed": false}, {"ne_name": "Ouganda", "common_name": "Ouganda", "iso_a3": "UGA", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Kampala", "capital_latlon": [0.35, 32.58], "micro": false, "disputed": false}, {"ne_name": "Rwanda", "common_name": "Rwanda", "iso_a3": "RWA", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Kigali", "capital_latlon": [-1.94, 30.06], "micro": false, "disputed": false}, {"ne_name": "Burundi", "common_name": "Burundi", "iso_a3": "BDI", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Gitega", "capital_latlon": [-3.43, 29.93], "micro": false, "disputed": false}, {"ne_name": "Tanzanie", "common_name": "Tanzanie", "iso_a3": "TZA", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Dodoma", "capital_latlon": [-6.16, 35.75], "micro": false, "disputed": false}, {"ne_name": "Soudan du Sud", "common_name": "Soudan du Sud", "iso_a3": "SSD", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Djouba", "capital_latlon": [4.85, 31.58], "micro": false, "disputed": false}, {"ne_name": "Malawi", "common_name": "Malawi", "iso_a3": "MWI", "region": "Afrique", "subregion": "Afrique australe", "capital": "Lilongwe", "capital_latlon": [-13.96, 33.79], "micro": false, "disputed": false}, {"ne_name": "Zambie", "common_name": "Zambie", "iso_a3": "ZMB", "region": "Afrique", "subregion": "Afrique australe", "capital": "Lusaka", "capital_latlon": [-15.42, 28.28], "micro": false, "disputed": false}, {"ne_name": "Zimbabwe", "common_name": "Zimbabwe", "iso_a3": "ZWE", "region": "Afrique", "subregion": "Afrique australe", "capital": "Harare", "capital_latlon": [-17.83, 31.05], "micro": false, "disputed": false}, {"ne_name": "Mozambique", "common_name": "Mozambique", "iso_a3": "MOZ", "region": "Afrique", "subregion": "Afrique australe", "capital": "Maputo", "capital_latlon": [-25.97, 32.58], "micro": false, "disputed": false}, {"ne_name": "Botswana", "common_name": "Botswana", "iso_a3": "BWA", "region": "Afrique", "subregion": "Afrique australe", "capital": "Gaborone", "capital_latlon": [-24.63, 25.92], "micro": false, "disputed": false}, {"ne_name": "Namibie", "common_name": "Namibie", "iso_a3": "NAM", "region": "Afrique", "subregion": "Afrique australe", "capital": "Windhoek", "capital_latlon": [-22.57, 17.08], "micro": false, "disputed": false}, {"ne_name": "Afrique du Sud", "common_name": "Afrique du Sud", "iso_a3": "ZAF", "region": "Afrique", "subregion": "Afrique australe", "capital": "Pretoria", "capital_latlon": [-25.75, 28.19], "micro": false, "disputed": false}, {"ne_name": "Lesotho", "common_name": "Lesotho", "iso_a3": "LSO", "region": "Afrique", "subregion": "Afrique australe", "capital": "Maseru", "capital_latlon": [-29.31, 27.48], "micro": false, "disputed": false}, {"ne_name": "Eswatini", "common_name": "Eswatini", "iso_a3": "SWZ", "region": "Afrique", "subregion": "Afrique australe", "capital": "Mbabane", "capital_latlon": [-26.32, 31.14], "micro": false, "disputed": false}, {"ne_name": "Madagascar", "common_name": "Madagascar", "iso_a3": "MDG", "region": "Afrique", "subregion": "Afrique australe", "capital": "Antananarivo", "capital_latlon": [-18.88, 47.51], "micro": false, "disputed": false}, {"ne_name": "Comores", "common_name": "Comores", "iso_a3": "COM", "region": "Afrique", "subregion": "Afrique australe", "capital": "Moroni", "capital_latlon": [-11.7, 43.26], "micro": true, "disputed": false}, {"ne_name": "Maurice", "common_name": "Maurice", "iso_a3": "MUS", "region": "Afrique", "subregion": "Afrique australe", "capital": "Port-Louis", "capital_latlon": [-20.16, 57.5], "micro": true, "disputed": false}, {"ne_name": "Seychelles", "common_name": "Seychelles", "iso_a3": "SYC", "region": "Afrique", "subregion": "Afrique de l'Est", "capital": "Victoria", "capital_latlon": [-4.62, 55.45], "micro": true, "disputed": false}, {"ne_name": "Islande", "common_name": "Islande", "iso_a3": "ISL", "region": "Europe", "subregion": "Europe du Nord", "capital": "Reykjavik", "capital_latlon": [64.15, -21.94], "micro": false, "disputed": false}, {"ne_name": "Norvège", "common_name": "Norvège", "iso_a3": "NOR", "region": "Europe", "subregion": "Europe du Nord", "capital": "Oslo", "capital_latlon": [59.91, 10.75], "micro": false, "disputed": false}, {"ne_name": "Suède", "common_name": "Suède", "iso_a3": "SWE", "region": "Europe", "subregion": "Europe du Nord", "capital": "Stockholm", "capital_latlon": [59.33, 18.07], "micro": false, "disputed": false}, {"ne_name": "Finlande", "common_name": "Finlande", "iso_a3": "FIN", "region": "Europe", "subregion": "Europe du Nord", "capital": "Helsinki", "capital_latlon": [60.17, 24.94], "micro": false, "disputed": false}, {"ne_name": "Danemark", "common_name": "Danemark", "iso_a3": "DNK", "region": "Europe", "subregion": "Europe du Nord", "capital": "Copenhague", "capital_latlon": [55.68, 12.57], "micro": false, "disputed": false}, {"ne_name": "Estonie", "common_name": "Estonie", "iso_a3": "EST", "region": "Europe", "subregion": "Europe du Nord", "capital": "Tallinn", "capital_latlon": [59.44, 24.75], "micro": false, "disputed": false}, {"ne_name": "Lettonie", "common_name": "Lettonie", "iso_a3": "LVA", "region": "Europe", "subregion": "Europe du Nord", "capital": "Riga", "capital_latlon": [56.95, 24.11], "micro": false, "disputed": false}, {"ne_name": "Lituanie", "common_name": "Lituanie", "iso_a3": "LTU", "region": "Europe", "subregion": "Europe du Nord", "capital": "Vilnius", "capital_latlon": [54.69, 25.28], "micro": false, "disputed": false}, {"ne_name": "Irlande", "common_name": "Irlande", "iso_a3": "IRL", "region": "Europe", "subregion": "Europe du Nord", "capital": "Dublin", "capital_latlon": [53.35, -6.26], "micro": false, "disputed": false}, {"ne_name": "Royaume-Uni", "common_name": "Royaume-Uni", "iso_a3": "GBR", "region": "Europe", "subregion": "Europe du Nord", "capital": "Londres", "capital_latlon": [51.51, -0.13], "micro": false, "disputed": false}, {"ne_name": "Pays-Bas", "common_name": "Pays-Bas", "iso_a3": "NLD", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Amsterdam", "capital_latlon": [52.37, 4.9], "micro": false, "disputed": false}, {"ne_name": "Belgique", "common_name": "Belgique", "iso_a3": "BEL", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Bruxelles", "capital_latlon": [50.85, 4.35], "micro": false, "disputed": false}, {"ne_name": "Luxembourg", "common_name": "Luxembourg", "iso_a3": "LUX", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Luxembourg", "capital_latlon": [49.61, 6.13], "micro": false, "disputed": false}, {"ne_name": "France", "common_name": "France", "iso_a3": "FRA", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Paris", "capital_latlon": [48.85, 2.35], "micro": false, "disputed": false}, {"ne_name": "Allemagne", "common_name": "Allemagne", "iso_a3": "DEU", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Berlin", "capital_latlon": [52.52, 13.4], "micro": false, "disputed": false}, {"ne_name": "Suisse", "common_name": "Suisse", "iso_a3": "CHE", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Berne", "capital_latlon": [46.95, 7.45], "micro": false, "disputed": false}, {"ne_name": "Autriche", "common_name": "Autriche", "iso_a3": "AUT", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Vienne", "capital_latlon": [48.21, 16.37], "micro": false, "disputed": false}, {"ne_name": "Liechtenstein", "common_name": "Liechtenstein", "iso_a3": "LIE", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Vaduz", "capital_latlon": [47.14, 9.52], "micro": true, "disputed": false}, {"ne_name": "Espagne", "common_name": "Espagne", "iso_a3": "ESP", "region": "Europe", "subregion": "Europe du Sud", "capital": "Madrid", "capital_latlon": [40.42, -3.7], "micro": false, "disputed": false}, {"ne_name": "Portugal", "common_name": "Portugal", "iso_a3": "PRT", "region": "Europe", "subregion": "Europe du Sud", "capital": "Lisbonne", "capital_latlon": [38.72, -9.14], "micro": false, "disputed": false}, {"ne_name": "Italie", "common_name": "Italie", "iso_a3": "ITA", "region": "Europe", "subregion": "Europe du Sud", "capital": "Rome", "capital_latlon": [41.9, 12.5], "micro": false, "disputed": false}, {"ne_name": "Malte", "common_name": "Malte", "iso_a3": "MLT", "region": "Europe", "subregion": "Europe du Sud", "capital": "La Valette", "capital_latlon": [35.9, 14.51], "micro": true, "disputed": false}, {"ne_name": "Grèce", "common_name": "Grèce", "iso_a3": "GRC", "region": "Europe", "subregion": "Europe du Sud", "capital": "Athènes", "capital_latlon": [37.98, 23.73], "micro": false, "disputed": false}, {"ne_name": "Andorre", "common_name": "Andorre", "iso_a3": "AND", "region": "Europe", "subregion": "Europe du Sud", "capital": "Andorre-la-Vieille", "capital_latlon": [42.51, 1.52], "micro": true, "disputed": false}, {"ne_name": "Monaco", "common_name": "Monaco", "iso_a3": "MCO", "region": "Europe", "subregion": "Europe de l'Ouest", "capital": "Monaco", "capital_latlon": [43.74, 7.42], "micro": true, "disputed": false}, {"ne_name": "Saint-Marin", "common_name": "Saint-Marin", "iso_a3": "SMR", "region": "Europe", "subregion": "Europe du Sud", "capital": "San Marino", "capital_latlon": [43.94, 12.45], "micro": true, "disputed": false}, {"ne_name": "Pologne", "common_name": "Pologne", "iso_a3": "POL", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Varsovie", "capital_latlon": [52.23, 21.01], "micro": false, "disputed": false}, {"ne_name": "Tchéquie", "common_name": "Tchéquie", "iso_a3": "CZE", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Prague", "capital_latlon": [50.08, 14.44], "micro": false, "disputed": false}, {"ne_name": "Slovaquie", "common_name": "Slovaquie", "iso_a3": "SVK", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Bratislava", "capital_latlon": [48.15, 17.11], "micro": false, "disputed": false}, {"ne_name": "Hongrie", "common_name": "Hongrie", "iso_a3": "HUN", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Budapest", "capital_latlon": [47.5, 19.04], "micro": false, "disputed": false}, {"ne_name": "Roumanie", "common_name": "Roumanie", "iso_a3": "ROU", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Bucarest", "capital_latlon": [44.43, 26.1], "micro": false, "disputed": false}, {"ne_name": "Bulgarie", "common_name": "Bulgarie", "iso_a3": "BGR", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Sofia", "capital_latlon": [42.7, 23.32], "micro": false, "disputed": false}, {"ne_name": "Moldavie", "common_name": "Moldavie", "iso_a3": "MDA", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Chișinău", "capital_latlon": [47.01, 28.86], "micro": false, "disputed": false}, {"ne_name": "Ukraine", "common_name": "Ukraine", "iso_a3": "UKR", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Kyiv", "capital_latlon": [50.45, 30.52], "micro": false, "disputed": false}, {"ne_name": "Biélorussie", "common_name": "Biélorussie", "iso_a3": "BLR", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Minsk", "capital_latlon": [53.9, 27.57], "micro": false, "disputed": false}, {"ne_name": "Slovénie", "common_name": "Slovénie", "iso_a3": "SVN", "region": "Europe", "subregion": "Europe du Sud", "capital": "Ljubljana", "capital_latlon": [46.05, 14.51], "micro": false, "disputed": false}, {"ne_name": "Croatie", "common_name": "Croatie", "iso_a3": "HRV", "region": "Europe", "subregion": "Europe du Sud", "capital": "Zagreb", "capital_latlon": [45.81, 15.98], "micro": false, "disputed": false}, {"ne_name": "Bosnie-Herzégovine", "common_name": "Bosnie-Herzégovine", "iso_a3": "BIH", "region": "Europe", "subregion": "Europe du Sud", "capital": "Sarajevo", "capital_latlon": [43.85, 18.36], "micro": false, "disputed": false}, {"ne_name": "Serbie", "common_name": "Serbie", "iso_a3": "SRB", "region": "Europe", "subregion": "Europe du Sud", "capital": "Belgrade", "capital_latlon": [44.79, 20.45], "micro": false, "disputed": false}, {"ne_name": "Monténégro", "common_name": "Monténégro", "iso_a3": "MNE", "region": "Europe", "subregion": "Europe du Sud", "capital": "Podgorica", "capital_latlon": [42.44, 19.26], "micro": false, "disputed": false}, {"ne_name": "Kosovo", "common_name": "Kosovo", "iso_a3": "XKX", "region": "Europe", "subregion": "Europe du Sud", "capital": "Pristina", "capital_latlon": [42.66, 21.16], "micro": false, "disputed": true}, {"ne_name": "Macédoine du Nord", "common_name": "Macédoine du Nord", "iso_a3": "MKD", "region": "Europe", "subregion": "Europe du Sud", "capital": "Skopje", "capital_latlon": [41.99, 21.43], "micro": false, "disputed": false}, {"ne_name": "Albanie", "common_name": "Albanie", "iso_a3": "ALB", "region": "Europe", "subregion": "Europe du Sud", "capital": "Tirana", "capital_latlon": [41.33, 19.82], "micro": false, "disputed": false}, {"ne_name": "Russie", "common_name": "Russie", "iso_a3": "RUS", "region": "Europe", "subregion": "Europe de l'Est", "capital": "Moscou", "capital_latlon": [55.76, 37.62], "micro": false, "disputed": false}, {"ne_name": "Turquie", "common_name": "Turquie", "iso_a3": "TUR", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Ankara", "capital_latlon": [39.93, 32.87], "micro": false, "disputed": false}, {"ne_name": "Géorgie", "common_name": "Géorgie", "iso_a3": "GEO", "region": "Asie", "subregion": "Caucase", "capital": "Tbilissi", "capital_latlon": [41.72, 44.79], "micro": false, "disputed": false}, {"ne_name": "Arménie", "common_name": "Arménie", "iso_a3": "ARM", "region": "Asie", "subregion": "Caucase", "capital": "Erevan", "capital_latlon": [40.18, 44.51], "micro": false, "disputed": false}, {"ne_name": "Azerbaïdjan", "common_name": "Azerbaïdjan", "iso_a3": "AZE", "region": "Asie", "subregion": "Caucase", "capital": "Bakou", "capital_latlon": [40.41, 49.87], "micro": false, "disputed": false}, {"ne_name": "Chypre", "common_name": "Chypre", "iso_a3": "CYP", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Nicosie", "capital_latlon": [35.19, 33.36], "micro": false, "disputed": false}, {"ne_name": "Syrie", "common_name": "Syrie", "iso_a3": "SYR", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Damas", "capital_latlon": [33.51, 36.29], "micro": false, "disputed": false}, {"ne_name": "Liban", "common_name": "Liban", "iso_a3": "LBN", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Beyrouth", "capital_latlon": [33.89, 35.5], "micro": false, "disputed": false}, {"ne_name": "Israël", "common_name": "Israël", "iso_a3": "ISR", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Jérusalem", "capital_latlon": [31.77, 35.21], "micro": false, "disputed": false}, {"ne_name": "Jordanie", "common_name": "Jordanie", "iso_a3": "JOR", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Amman", "capital_latlon": [31.95, 35.93], "micro": false, "disputed": false}, {"ne_name": "Irak", "common_name": "Irak", "iso_a3": "IRQ", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Bagdad", "capital_latlon": [33.32, 44.36], "micro": false, "disputed": false}, {"ne_name": "Iran", "common_name": "Iran", "iso_a3": "IRN", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Téhéran", "capital_latlon": [35.69, 51.39], "micro": false, "disputed": false}, {"ne_name": "Koweït", "common_name": "Koweït", "iso_a3": "KWT", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Koweït", "capital_latlon": [29.38, 47.99], "micro": false, "disputed": false}, {"ne_name": "Arabie saoudite", "common_name": "Arabie saoudite", "iso_a3": "SAU", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Riyad", "capital_latlon": [24.71, 46.68], "micro": false, "disputed": false}, {"ne_name": "Bahreïn", "common_name": "Bahreïn", "iso_a3": "BHR", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Manama", "capital_latlon": [26.23, 50.59], "micro": true, "disputed": false}, {"ne_name": "Qatar", "common_name": "Qatar", "iso_a3": "QAT", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Doha", "capital_latlon": [25.29, 51.53], "micro": false, "disputed": false}, {"ne_name": "Émirats arabes unis", "common_name": "Émirats arabes unis", "iso_a3": "ARE", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Abou Dabi", "capital_latlon": [24.45, 54.38], "micro": false, "disputed": false}, {"ne_name": "Oman", "common_name": "Oman", "iso_a3": "OMN", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Mascate", "capital_latlon": [23.59, 58.41], "micro": false, "disputed": false}, {"ne_name": "Yémen", "common_name": "Yémen", "iso_a3": "YEM", "region": "Asie", "subregion": "Moyen-Orient", "capital": "Sanaa", "capital_latlon": [15.35, 44.21], "micro": false, "disputed": false}, {"ne_name": "Kazakhstan", "common_name": "Kazakhstan", "iso_a3": "KAZ", "region": "Asie", "subregion": "Asie centrale", "capital": "Astana", "capital_latlon": [51.17, 71.43], "micro": false, "disputed": false}, {"ne_name": "Ouzbékistan", "common_name": "Ouzbékistan", "iso_a3": "UZB", "region": "Asie", "subregion": "Asie centrale", "capital": "Tachkent", "capital_latlon": [41.3, 69.24], "micro": false, "disputed": false}, {"ne_name": "Turkménistan", "common_name": "Turkménistan", "iso_a3": "TKM", "region": "Asie", "subregion": "Asie centrale", "capital": "Achgabat", "capital_latlon": [37.96, 58.33], "micro": false, "disputed": false}, {"ne_name": "Kirghizistan", "common_name": "Kirghizistan", "iso_a3": "KGZ", "region": "Asie", "subregion": "Asie centrale", "capital": "Bichkek", "capital_latlon": [42.87, 74.59], "micro": false, "disputed": false}, {"ne_name": "Tadjikistan", "common_name": "Tadjikistan", "iso_a3": "TJK", "region": "Asie", "subregion": "Asie centrale", "capital": "Douchanbé", "capital_latlon": [38.56, 68.79], "micro": false, "disputed": false}, {"ne_name": "Afghanistan", "common_name": "Afghanistan", "iso_a3": "AFG", "region": "Asie", "subregion": "Asie centrale", "capital": "Kaboul", "capital_latlon": [34.53, 69.17], "micro": false, "disputed": false}, {"ne_name": "Pakistan", "common_name": "Pakistan", "iso_a3": "PAK", "region": "Asie", "subregion": "Asie du Sud", "capital": "Islamabad", "capital_latlon": [33.69, 73.06], "micro": false, "disputed": false}, {"ne_name": "Inde", "common_name": "Inde", "iso_a3": "IND", "region": "Asie", "subregion": "Asie du Sud", "capital": "New Delhi", "capital_latlon": [28.61, 77.21], "micro": false, "disputed": false}, {"ne_name": "Népal", "common_name": "Népal", "iso_a3": "NPL", "region": "Asie", "subregion": "Asie du Sud", "capital": "Katmandou", "capital_latlon": [27.72, 85.32], "micro": false, "disputed": false}, {"ne_name": "Bhoutan", "common_name": "Bhoutan", "iso_a3": "BTN", "region": "Asie", "subregion": "Asie du Sud", "capital": "Thimphou", "capital_latlon": [27.47, 89.64], "micro": false, "disputed": false}, {"ne_name": "Bangladesh", "common_name": "Bangladesh", "iso_a3": "BGD", "region": "Asie", "subregion": "Asie du Sud", "capital": "Dacca", "capital_latlon": [23.81, 90.41], "micro": false, "disputed": false}, {"ne_name": "Sri Lanka", "common_name": "Sri Lanka", "iso_a3": "LKA", "region": "Asie", "subregion": "Asie du Sud", "capital": "Sri Jayawardenepura Kotte", "capital_latlon": [6.9, 79.92], "micro": false, "disputed": false}, {"ne_name": "Maldives", "common_name": "Maldives", "iso_a3": "MDV", "region": "Asie", "subregion": "Asie du Sud", "capital": "Malé", "capital_latlon": [4.18, 73.51], "micro": true, "disputed": false}, {"ne_name": "Chine", "common_name": "Chine", "iso_a3": "CHN", "region": "Asie", "subregion": "Asie de l'Est", "capital": "Pékin", "capital_latlon": [39.9, 116.41], "micro": false, "disputed": false}, {"ne_name": "Mongolie", "common_name": "Mongolie", "iso_a3": "MNG", "region": "Asie", "subregion": "Asie de l'Est", "capital": "Oulan-Bator", "capital_latlon": [47.89, 106.91], "micro": false, "disputed": false}, {"ne_name": "Corée du Nord", "common_name": "Corée du Nord", "iso_a3": "PRK", "region": "Asie", "subregion": "Asie de l'Est", "capital": "Pyongyang", "capital_latlon": [39.02, 125.75], "micro": false, "disputed": false}, {"ne_name": "Corée du Sud", "common_name": "Corée du Sud", "iso_a3": "KOR", "region": "Asie", "subregion": "Asie de l'Est", "capital": "Séoul", "capital_latlon": [37.57, 126.98], "micro": false, "disputed": false}, {"ne_name": "Japon", "common_name": "Japon", "iso_a3": "JPN", "region": "Asie", "subregion": "Asie de l'Est", "capital": "Tokyo", "capital_latlon": [35.68, 139.69], "micro": false, "disputed": false}, {"ne_name": "Taïwan", "common_name": "Taïwan", "iso_a3": "TWN", "region": "Asie", "subregion": "Asie de l'Est", "capital": "Taipei", "capital_latlon": [25.03, 121.57], "micro": false, "disputed": true}, {"ne_name": "Myanmar", "common_name": "Myanmar", "iso_a3": "MMR", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Naypyidaw", "capital_latlon": [19.76, 96.08], "micro": false, "disputed": false}, {"ne_name": "Thaïlande", "common_name": "Thaïlande", "iso_a3": "THA", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Bangkok", "capital_latlon": [13.76, 100.5], "micro": false, "disputed": false}, {"ne_name": "Laos", "common_name": "Laos", "iso_a3": "LAO", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Vientiane", "capital_latlon": [17.98, 102.63], "micro": false, "disputed": false}, {"ne_name": "Cambodge", "common_name": "Cambodge", "iso_a3": "KHM", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Phnom Penh", "capital_latlon": [11.56, 104.92], "micro": false, "disputed": false}, {"ne_name": "Vietnam", "common_name": "Vietnam", "iso_a3": "VNM", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Hanoï", "capital_latlon": [21.03, 105.85], "micro": false, "disputed": false}, {"ne_name": "Malaisie", "common_name": "Malaisie", "iso_a3": "MYS", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Kuala Lumpur", "capital_latlon": [3.14, 101.69], "micro": false, "disputed": false}, {"ne_name": "Singapour", "common_name": "Singapour", "iso_a3": "SGP", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Singapore", "capital_latlon": [1.35, 103.82], "micro": false, "disputed": false}, {"ne_name": "Brunei", "common_name": "Brunei", "iso_a3": "BRN", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Bandar Seri Begawan", "capital_latlon": [4.89, 114.94], "micro": true, "disputed": false}, {"ne_name": "Indonésie", "common_name": "Indonésie", "iso_a3": "IDN", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Jakarta", "capital_latlon": [-6.21, 106.85], "micro": false, "disputed": false}, {"ne_name": "Philippines", "common_name": "Philippines", "iso_a3": "PHL", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Manille", "capital_latlon": [14.6, 120.98], "micro": false, "disputed": false}, {"ne_name": "Timor oriental", "common_name": "Timor oriental", "iso_a3": "TLS", "region": "Asie", "subregion": "Asie du Sud-Est", "capital": "Dili", "capital_latlon": [-8.56, 125.56], "micro": true, "disputed": false}, {"ne_name": "Canada", "common_name": "Canada", "iso_a3": "CAN", "region": "Amériques", "subregion": "Amérique du Nord", "capital": "Ottawa", "capital_latlon": [45.42, -75.7], "micro": false, "disputed": false}, {"ne_name": "États-Unis", "common_name": "États-Unis", "iso_a3": "USA", "region": "Amériques", "subregion": "Amérique du Nord", "capital": "Washington", "capital_latlon": [38.9, -77.04], "micro": false, "disputed": false}, {"ne_name": "Mexique", "common_name": "Mexique", "iso_a3": "MEX", "region": "Amériques", "subregion": "Amérique du Nord", "capital": "Mexico", "capital_latlon": [19.43, -99.13], "micro": false, "disputed": false}, {"ne_name": "Guatemala", "common_name": "Guatemala", "iso_a3": "GTM", "region": "Amériques", "subregion": "Amérique centrale", "capital": "Guatemala", "capital_latlon": [14.63, -90.51], "micro": false, "disputed": false}, {"ne_name": "Belize", "common_name": "Belize", "iso_a3": "BLZ", "region": "Amériques", "subregion": "Amérique centrale", "capital": "Belmopan", "capital_latlon": [17.25, -88.77], "micro": false, "disputed": false}, {"ne_name": "Salvador", "common_name": "Salvador", "iso_a3": "SLV", "region": "Amériques", "subregion": "Amérique centrale", "capital": "San Salvador", "capital_latlon": [13.69, -89.22], "micro": false, "disputed": false}, {"ne_name": "Honduras", "common_name": "Honduras", "iso_a3": "HND", "region": "Amériques", "subregion": "Amérique centrale", "capital": "Tegucigalpa", "capital_latlon": [14.1, -87.22], "micro": false, "disputed": false}, {"ne_name": "Nicaragua", "common_name": "Nicaragua", "iso_a3": "NIC", "region": "Amériques", "subregion": "Amérique centrale", "capital": "Managua", "capital_latlon": [12.11, -86.24], "micro": false, "disputed": false}, {"ne_name": "Costa Rica", "common_name": "Costa Rica", "iso_a3": "CRI", "region": "Amériques", "subregion": "Amérique centrale", "capital": "San José", "capital_latlon": [9.93, -84.08], "micro": false, "disputed": false}, {"ne_name": "Panama", "common_name": "Panama", "iso_a3": "PAN", "region": "Amériques", "subregion": "Amérique centrale", "capital": "Panama", "capital_latlon": [8.98, -79.52], "micro": false, "disputed": false}, {"ne_name": "Cuba", "common_name": "Cuba", "iso_a3": "CUB", "region": "Amériques", "subregion": "Caraïbes", "capital": "La Havane", "capital_latlon": [23.11, -82.37], "micro": false, "disputed": false}, {"ne_name": "Jamaïque", "common_name": "Jamaïque", "iso_a3": "JAM", "region": "Amériques", "subregion": "Caraïbes", "capital": "Kingston", "capital_latlon": [18.02, -76.79], "micro": false, "disputed": false}, {"ne_name": "Haïti", "common_name": "Haïti", "iso_a3": "HTI", "region": "Amériques", "subregion": "Caraïbes", "capital": "Port-au-Prince", "capital_latlon": [18.59, -72.31], "micro": false, "disputed": false}, {"ne_name": "République dominicaine", "common_name": "République dominicaine", "iso_a3": "DOM", "region": "Amériques", "subregion": "Caraïbes", "capital": "Saint-Domingue", "capital_latlon": [18.49, -69.9], "micro": false, "disputed": false}, {"ne_name": "Bahamas", "common_name": "Bahamas", "iso_a3": "BHS", "region": "Amériques", "subregion": "Caraïbes", "capital": "Nassau", "capital_latlon": [25.06, -77.34], "micro": true, "disputed": false}, {"ne_name": "Trinité-et-Tobago", "common_name": "Trinité-et-Tobago", "iso_a3": "TTO", "region": "Amériques", "subregion": "Caraïbes", "capital": "Port-d'Espagne", "capital_latlon": [10.66, -61.52], "micro": true, "disputed": false}, {"ne_name": "Barbade", "common_name": "Barbade", "iso_a3": "BRB", "region": "Amériques", "subregion": "Caraïbes", "capital": "Bridgetown", "capital_latlon": [13.1, -59.62], "micro": true, "disputed": false}, {"ne_name": "Antigua-et-Barbuda", "common_name": "Antigua-et-Barbuda", "iso_a3": "ATG", "region": "Amériques", "subregion": "Caraïbes", "capital": "Saint John's", "capital_latlon": [17.12, -61.85], "micro": true, "disputed": false}, {"ne_name": "Dominique", "common_name": "Dominique", "iso_a3": "DMA", "region": "Amériques", "subregion": "Caraïbes", "capital": "Roseau", "capital_latlon": [15.3, -61.39], "micro": true, "disputed": false}, {"ne_name": "Grenade", "common_name": "Grenade", "iso_a3": "GRD", "region": "Amériques", "subregion": "Caraïbes", "capital": "Saint George's", "capital_latlon": [12.06, -61.75], "micro": true, "disputed": false}, {"ne_name": "Saint-Christophe-et-Niévès", "common_name": "Saint-Christophe-et-Niévès", "iso_a3": "KNA", "region": "Amériques", "subregion": "Caraïbes", "capital": "Basseterre", "capital_latlon": [17.3, -62.72], "micro": true, "disputed": false}, {"ne_name": "Sainte-Lucie", "common_name": "Sainte-Lucie", "iso_a3": "LCA", "region": "Amériques", "subregion": "Caraïbes", "capital": "Castries", "capital_latlon": [14.01, -60.99], "micro": true, "disputed": false}, {"ne_name": "Saint-Vincent-et-les-Grenadines", "common_name": "Saint-Vincent-et-les-Grenadines", "iso_a3": "VCT", "region": "Amériques", "subregion": "Caraïbes", "capital": "Kingstown", "capital_latlon": [13.16, -61.22], "micro": true, "disputed": false}, {"ne_name": "Colombie", "common_name": "Colombie", "iso_a3": "COL", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Bogota", "capital_latlon": [4.71, -74.07], "micro": false, "disputed": false}, {"ne_name": "Venezuela", "common_name": "Venezuela", "iso_a3": "VEN", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Caracas", "capital_latlon": [10.48, -66.9], "micro": false, "disputed": false}, {"ne_name": "Guyana", "common_name": "Guyana", "iso_a3": "GUY", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Georgetown", "capital_latlon": [6.8, -58.16], "micro": false, "disputed": false}, {"ne_name": "Suriname", "common_name": "Suriname", "iso_a3": "SUR", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Paramaribo", "capital_latlon": [5.87, -55.17], "micro": false, "disputed": false}, {"ne_name": "Équateur", "common_name": "Équateur", "iso_a3": "ECU", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Quito", "capital_latlon": [-0.18, -78.47], "micro": false, "disputed": false}, {"ne_name": "Pérou", "common_name": "Pérou", "iso_a3": "PER", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Lima", "capital_latlon": [-12.05, -77.04], "micro": false, "disputed": false}, {"ne_name": "Brésil", "common_name": "Brésil", "iso_a3": "BRA", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Brasilia", "capital_latlon": [-15.79, -47.88], "micro": false, "disputed": false}, {"ne_name": "Bolivie", "common_name": "Bolivie", "iso_a3": "BOL", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Sucre", "capital_latlon": [-19.03, -65.26], "micro": false, "disputed": false}, {"ne_name": "Paraguay", "common_name": "Paraguay", "iso_a3": "PRY", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Asunción", "capital_latlon": [-25.3, -57.64], "micro": false, "disputed": false}, {"ne_name": "Chili", "common_name": "Chili", "iso_a3": "CHL", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Santiago", "capital_latlon": [-33.45, -70.67], "micro": false, "disputed": false}, {"ne_name": "Argentine", "common_name": "Argentine", "iso_a3": "ARG", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Buenos Aires", "capital_latlon": [-34.6, -58.38], "micro": false, "disputed": false}, {"ne_name": "Uruguay", "common_name": "Uruguay", "iso_a3": "URY", "region": "Amériques", "subregion": "Amérique du Sud", "capital": "Montevideo", "capital_latlon": [-34.9, -56.16], "micro": false, "disputed": false}, {"ne_name": "Australie", "common_name": "Australie", "iso_a3": "AUS", "region": "Océanie", "subregion": "Australasie", "capital": "Canberra", "capital_latlon": [-35.28, 149.13], "micro": false, "disputed": false}, {"ne_name": "Nouvelle-Zélande", "common_name": "Nouvelle-Zélande", "iso_a3": "NZL", "region": "Océanie", "subregion": "Australasie", "capital": "Wellington", "capital_latlon": [-41.29, 174.78], "micro": false, "disputed": false}, {"ne_name": "Papouasie-Nouvelle-Guinée", "common_name": "Papouasie-Nouvelle-Guinée", "iso_a3": "PNG", "region": "Océanie", "subregion": "Mélanésie", "capital": "Port Moresby", "capital_latlon": [-9.44, 147.18], "micro": false, "disputed": false}, {"ne_name": "Fidji", "common_name": "Fidji", "iso_a3": "FJI", "region": "Océanie", "subregion": "Mélanésie", "capital": "Suva", "capital_latlon": [-18.14, 178.44], "micro": true, "disputed": false}, {"ne_name": "Îles Salomon", "common_name": "Îles Salomon", "iso_a3": "SLB", "region": "Océanie", "subregion": "Mélanésie", "capital": "Honiara", "capital_latlon": [-9.43, 159.95], "micro": true, "disputed": false}, {"ne_name": "Vanuatu", "common_name": "Vanuatu", "iso_a3": "VUT", "region": "Océanie", "subregion": "Mélanésie", "capital": "Port-Vila", "capital_latlon": [-17.73, 168.32], "micro": true, "disputed": false}, {"ne_name": "Samoa", "common_name": "Samoa", "iso_a3": "WSM", "region": "Océanie", "subregion": "Polynésie", "capital": "Apia", "capital_latlon": [-13.83, -171.77], "micro": true, "disputed": false}, {"ne_name": "Tonga", "common_name": "Tonga", "iso_a3": "TON", "region": "Océanie", "subregion": "Polynésie", "capital": "Nuku'alofa", "capital_latlon": [-21.14, -175.2], "micro": true, "disputed": false}, {"ne_name": "Kiribati", "common_name": "Kiribati", "iso_a3": "KIR", "region": "Océanie", "subregion": "Micronésie", "capital": "Tarawa", "capital_latlon": [1.33, 172.98], "micro": true, "disputed": false}, {"ne_name": "Tuvalu", "common_name": "Tuvalu", "iso_a3": "TUV", "region": "Océanie", "subregion": "Polynésie", "capital": "Funafuti", "capital_latlon": [-8.52, 179.2], "micro": true, "disputed": false}, {"ne_name": "Nauru", "common_name": "Nauru", "iso_a3": "NRU", "region": "Océanie", "subregion": "Micronésie", "capital": "Yaren", "capital_latlon": [-0.55, 166.92], "micro": true, "disputed": false}, {"ne_name": "Palaos", "common_name": "Palaos", "iso_a3": "PLW", "region": "Océanie", "subregion": "Micronésie", "capital": "Ngerulmud", "capital_latlon": [7.5, 134.62], "micro": true, "disputed": false}, {"ne_name": "Îles Marshall", "common_name": "Îles Marshall", "iso_a3": "MHL", "region": "Océanie", "subregion": "Micronésie", "capital": "Majuro", "capital_latlon": [7.09, 171.38], "micro": true, "disputed": false}, {"ne_name": "États fédérés de Micronésie", "common_name": "États fédérés de Micronésie", "iso_a3": "FSM", "region": "Océanie", "subregion": "Micronésie", "capital": "Palikir", "capital_latlon": [6.92, 158.16], "micro": true, "disputed": false}];
+const ALIASES = {"United States of America": "États-Unis", "Dem. Rep. Congo": "RD Congo", "Democratic Republic of the Congo": "RD Congo", "Congo": "Congo-Brazzaville", "Republic of the Congo": "Congo-Brazzaville", "Bosnia and Herz.": "Bosnie-Herzégovine", "Czech Rep.": "Tchéquie", "Czech Republic": "Tchéquie", "Côte d'Ivoire": "Côte d'Ivoire", "Cote d'Ivoire": "Côte d'Ivoire", "Macedonia": "Macédoine du Nord", "North Macedonia": "Macédoine du Nord", "S. Sudan": "Soudan du Sud", "W. Sahara": "Sahara occidental", "Eq. Guinea": "Guinée équatoriale", "Central African Rep.": "République centrafricaine", "Dominican Rep.": "République dominicaine", "Solomon Is.": "Îles Salomon", "Timor-Leste": "Timor oriental", "Swaziland": "Eswatini", "Cabo Verde": "Cap-Vert", "Cape Verde": "Cap-Vert", "Brunei": "Brunei", "Lao PDR": "Laos", "Dem. Rep. Korea": "Corée du Nord", "Korea": "Corée du Sud", "Republic of Korea": "Corée du Sud", "Myanmar": "Myanmar", "Burma": "Myanmar", "Russian Federation": "Russie", "Syrian Arab Republic": "Syrie", "Iran (Islamic Republic of)": "Iran", "Viet Nam": "Vietnam", "Tanzania": "Tanzanie", "United Republic of Tanzania": "Tanzanie", "Gambia": "Gambie", "The Gambia": "Gambie", "Bahamas": "Bahamas", "The Bahamas": "Bahamas", "Kyrgyz Republic": "Kirghizistan", "Slovak Republic": "Slovaquie", "Moldova": "Moldavie", "Republic of Moldova": "Moldavie", "Kosovo": "Kosovo", "Somaliland": "__DISPUTED__", "Algeria": "Algérie", "Egypt": "Égypte", "Libya": "Libye", "Morocco": "Maroc", "Sudan": "Soudan", "Tunisia": "Tunisie", "Mauritania": "Mauritanie", "Mali": "Mali", "Niger": "Niger", "Nigeria": "Nigéria", "Senegal": "Sénégal", "Guinea-Bissau": "Guinée-Bissau", "Guinea": "Guinée", "Sierra Leone": "Sierra Leone", "Liberia": "Libéria", "Ivory Coast": "Côte d'Ivoire", "Ghana": "Ghana", "Togo": "Togo", "Benin": "Bénin", "Burkina Faso": "Burkina Faso", "Cameroon": "Cameroun", "Chad": "Tchad", "Central African Republic": "République centrafricaine", "Gabon": "Gabon", "DR Congo": "RD Congo", "Equatorial Guinea": "Guinée équatoriale", "Sao Tome and Principe": "Sao Tomé-et-Principe", "Angola": "Angola", "Ethiopia": "Éthiopie", "Eritrea": "Érythrée", "Djibouti": "Djibouti", "Somalia": "Somalie", "Kenya": "Kenya", "Uganda": "Ouganda", "Rwanda": "Rwanda", "Burundi": "Burundi", "South Sudan": "Soudan du Sud", "Malawi": "Malawi", "Zambia": "Zambie", "Zimbabwe": "Zimbabwe", "Mozambique": "Mozambique", "Botswana": "Botswana", "Namibia": "Namibie", "South Africa": "Afrique du Sud", "Lesotho": "Lesotho", "Eswatini": "Eswatini", "Madagascar": "Madagascar", "Comoros": "Comores", "Mauritius": "Maurice", "Seychelles": "Seychelles", "Iceland": "Islande", "Norway": "Norvège", "Sweden": "Suède", "Finland": "Finlande", "Denmark": "Danemark", "Estonia": "Estonie", "Latvia": "Lettonie", "Lithuania": "Lituanie", "Ireland": "Irlande", "United Kingdom": "Royaume-Uni", "Netherlands": "Pays-Bas", "Belgium": "Belgique", "Luxembourg": "Luxembourg", "France": "France", "Germany": "Allemagne", "Switzerland": "Suisse", "Austria": "Autriche", "Liechtenstein": "Liechtenstein", "Spain": "Espagne", "Portugal": "Portugal", "Italy": "Italie", "Malta": "Malte", "Greece": "Grèce", "Andorra": "Andorre", "Monaco": "Monaco", "San Marino": "Saint-Marin", "Poland": "Pologne", "Czechia": "Tchéquie", "Slovakia": "Slovaquie", "Hungary": "Hongrie", "Romania": "Roumanie", "Bulgaria": "Bulgarie", "Ukraine": "Ukraine", "Belarus": "Biélorussie", "Slovenia": "Slovénie", "Croatia": "Croatie", "Bosnia and Herzegovina": "Bosnie-Herzégovine", "Serbia": "Serbie", "Montenegro": "Monténégro", "Albania": "Albanie", "Russia": "Russie", "Turkey": "Turquie", "Georgia": "Géorgie", "Armenia": "Arménie", "Azerbaijan": "Azerbaïdjan", "Cyprus": "Chypre", "Syria": "Syrie", "Lebanon": "Liban", "Israel": "Israël", "Jordan": "Jordanie", "Iraq": "Irak", "Iran": "Iran", "Kuwait": "Koweït", "Saudi Arabia": "Arabie saoudite", "Bahrain": "Bahreïn", "Qatar": "Qatar", "United Arab Emirates": "Émirats arabes unis", "Oman": "Oman", "Yemen": "Yémen", "Kazakhstan": "Kazakhstan", "Uzbekistan": "Ouzbékistan", "Turkmenistan": "Turkménistan", "Kyrgyzstan": "Kirghizistan", "Tajikistan": "Tadjikistan", "Afghanistan": "Afghanistan", "Pakistan": "Pakistan", "India": "Inde", "Nepal": "Népal", "Bhutan": "Bhoutan", "Bangladesh": "Bangladesh", "Sri Lanka": "Sri Lanka", "Maldives": "Maldives", "China": "Chine", "Mongolia": "Mongolie", "North Korea": "Corée du Nord", "South Korea": "Corée du Sud", "Japan": "Japon", "Taiwan": "Taïwan", "Thailand": "Thaïlande", "Laos": "Laos", "Cambodia": "Cambodge", "Vietnam": "Vietnam", "Malaysia": "Malaisie", "Singapore": "Singapour", "Indonesia": "Indonésie", "Philippines": "Philippines", "Canada": "Canada", "United States": "États-Unis", "Mexico": "Mexique", "Guatemala": "Guatemala", "Belize": "Belize", "El Salvador": "Salvador", "Honduras": "Honduras", "Nicaragua": "Nicaragua", "Costa Rica": "Costa Rica", "Panama": "Panama", "Cuba": "Cuba", "Jamaica": "Jamaïque", "Haiti": "Haïti", "Dominican Republic": "République dominicaine", "Trinidad and Tobago": "Trinité-et-Tobago", "Barbados": "Barbade", "Antigua and Barbuda": "Antigua-et-Barbuda", "Dominica": "Dominique", "Grenada": "Grenade", "Saint Kitts and Nevis": "Saint-Christophe-et-Niévès", "Saint Lucia": "Sainte-Lucie", "Saint Vincent and the Grenadines": "Saint-Vincent-et-les-Grenadines", "Colombia": "Colombie", "Venezuela": "Venezuela", "Guyana": "Guyana", "Suriname": "Suriname", "Ecuador": "Équateur", "Peru": "Pérou", "Brazil": "Brésil", "Bolivia": "Bolivie", "Paraguay": "Paraguay", "Chile": "Chili", "Argentina": "Argentine", "Uruguay": "Uruguay", "Australia": "Australie", "New Zealand": "Nouvelle-Zélande", "Papua New Guinea": "Papouasie-Nouvelle-Guinée", "Fiji": "Fidji", "Solomon Islands": "Îles Salomon", "Vanuatu": "Vanuatu", "Samoa": "Samoa", "Tonga": "Tonga", "Kiribati": "Kiribati", "Tuvalu": "Tuvalu", "Nauru": "Nauru", "Palau": "Palaos", "Marshall Islands": "Îles Marshall", "Micronesia": "États fédérés de Micronésie"};
+const norm = s => (s||"").toLowerCase().replace(/[^a-z]/g,"");
+const byCanon = {}; COUNTRIES.forEach(c=>byCanon[norm(c.common_name)]=c);
+const byIsoAll = {}; COUNTRIES.forEach(c=>byIsoAll[c.iso_a3]=c);
+
+// ---------------- levels ----------------
+const LEVELS=[
+ {id:1, rank:"Cadet",         name:"Pays",                        mode:"country"},
+ {id:2, rank:"Cadet",         name:"Capitales",                   mode:"capital"},
+ {id:3, rank:"Analyste",      name:"Placement",                   mode:"locked"},
+ {id:4, rank:"Analyste",      name:"Voisins",                     mode:"neighbors"},
+ {id:5, rank:"Officier de terrain", name:"Intersections frontalières", mode:"borders"},
+ {id:6, rank:"Officier de terrain", name:"Villes clés",           mode:"locked"},
+ {id:7, rank:"Officier traitant",   name:"Placement des villes",  mode:"locked"},
+ {id:8, rank:"Officier traitant",   name:"Points de passage",     mode:"locked"},
+ {id:9, rank:"Chef de poste", name:"Blocs et alliances",          mode:"locked"},
+ {id:10,rank:"Chef de poste", name:"Reconnaissance silencieuse",  mode:"locked"},
+ {id:11,rank:"Directeur",     name:"Déduction",                   mode:"locked"},
+ {id:12,rank:"Directeur",     name:"Briefing final",              mode:"locked"},
+];
+const levelById=id=>LEVELS.find(l=>l.id===id);
+const CERT_ACC=0.9, CERT_TIME=6000, CERT_PUZZLES=10;
+
+const LS_KEY="mapmastery_fr_v1";
+let prog = JSON.parse(localStorage.getItem(LS_KEY)||"{}");
+if(!prog.__cert) prog.__cert=[];        // niveaux certifiés
+function save(){localStorage.setItem(LS_KEY,JSON.stringify(prog));}
+function rec(iso){return prog[iso]||(prog[iso]={box:0,seen:0,correct:0});}
+const isCertified=id=>prog.__cert.includes(id);
+const isUnlocked=id=>id===1||id===2||isCertified(id-1);
+
+let curLevel=1, mode="country", showNeighbors=true;
+let features=[], neighborsIdx=[], featIndexByIso={}, adjIso={};
+let pool=[], current=null, prev=null, score=0, streak=0, best=0, locked=false;
+let solved=new Set(), pending=[], passDone=new Set(), announce=false;
+let bAnswers=new Set(), bFound=new Set(), clueIsos=[];
+let cert=null;                          // session de certification
+let gLabels=null, curK=1;               // calque des étiquettes + zoom courant
+const $=id=>document.getElementById(id);
+
+const svg=d3.select("#map"), g=svg.append("g");
+const proj=d3.geoNaturalEarth1(), path=d3.geoPath(proj);
+const zoom=d3.zoom().scaleExtent([1,9]).on("zoom",e=>{
+  g.attr("transform",e.transform); curK=e.transform.k;
+  if(gLabels) gLabels.selectAll("text").attr("font-size",(10/curK)+"px").attr("stroke-width",(2.4/curK)+"px");
+});
+svg.call(zoom);
+
+d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json").then(world=>{
+  const geo=topojson.feature(world,world.objects.countries);
+  features=geo.features;
+  neighborsIdx=topojson.neighbors(world.objects.countries.geometries);
+  features.forEach((f,i)=>{
+    const raw=f.properties.name, canon=norm(ALIASES[raw]||raw);
+    f._i=i;
+    const c=byCanon[canon]; if(c){f._c=c; featIndexByIso[c.iso_a3]=i;}
+  });
+  features.forEach((f,i)=>{
+    if(!f._c)return; const s=new Set();
+    (neighborsIdx[i]||[]).forEach(j=>{const n=features[j]; if(n&&n._c)s.add(n._c.iso_a3);});
+    adjIso[f._c.iso_a3]=s;
+  });
+  const W=svg.node().clientWidth, H=svg.node().clientHeight;
+  proj.fitSize([W,H],geo);
+  g.selectAll("path").data(features).join("path")
+    .attr("d",path)
+    .attr("class",d=>"country"+(d._c&&d._c.disputed?" disputed":""))
+    .on("click",(e,d)=>onClick(d));
+  gLabels=g.append("g").attr("class","labels");
+  console.log("Entités non appariées :",features.filter(f=>!f._c).map(f=>f.properties.name));
+  buildRegionOptions(); renderLadder();
+  curLevel = LEVELS.filter(l=>isUnlocked(l.id)&&l.mode!=="locked").map(l=>l.id).pop()||1;
+  selectLevel(curLevel);
+  $("hint").textContent="Molette pour zoomer · glisser pour déplacer · étudiez les voisins mis en évidence, puis cliquez sur Suivant. Cliquez sur Certifier pour tester le rang suivant.";
+}).catch(err=>{ $("hint").textContent="Impossible de charger la carte (pas de connexion Internet ?). "+err; });
+
+// palette
+const HEAT=["#3a2030","#5a2d33","#6b4a2a","#5e6b2a","#3f7d3a","#39c07a"];
+const POLI=["#8fb0cf","#cf9a86","#a6cf86","#cfc186","#b199cf","#86cfbf","#cf86ab","#bcc186","#86a6cf","#cfae86","#9ecf86","#c986bf"];
+function polColor(d){return d._i!==undefined?POLI[d._i%POLI.length]:"#223047";}
+function featOf(iso){return features[featIndexByIso[iso]];}
+function inPool(iso){return pool.find(c=>c.iso_a3===iso);}
+
+// ---------------- ladder / rank ----------------
+function renderLadder(){
+  const el=$("ladder"); el.innerHTML="";
+  let lastRank=null;
+  LEVELS.forEach(l=>{
+    if(l.rank!==lastRank){ const r=document.createElement("span"); r.className="rankgroup"; r.textContent=l.rank; el.appendChild(r); lastRank=l.rank; }
+    const p=document.createElement("span");
+    const unlocked=isUnlocked(l.id), cert=isCertified(l.id);
+    p.className="lp"+(l.mode==="locked"||!unlocked?" locked":"")+(l.id===curLevel?" cur":"")+(cert?" cert":"");
+    p.innerHTML=`<span class="k">N${l.id}</span>${l.name}${cert?" ✓":(l.mode==="locked"?" 🔒":"")}`;
+    if(unlocked&&l.mode!=="locked") p.onclick=()=>selectLevel(l.id);
+    el.appendChild(p);
+  });
+  const cur=levelById(curLevel);
+  $("rankBadge").innerHTML=`Rang <b>${cur.rank}</b> · N${cur.id} ${cur.name}`;
+}
+function selectLevel(id){
+  const l=levelById(id); if(!l||!isUnlocked(id)||l.mode==="locked")return;
+  curLevel=id; mode=l.mode; endCert();
+  syncQuizModeSelect();
+  renderLadder(); rebuildPool();
+}
+function syncQuizModeSelect(){
+  const sel=$("quizMode"); if(sel && (mode==="country"||mode==="capital")) sel.value=mode;
+}
+
+// ---------------- pool ----------------
+function buildRegionOptions(){
+  const regions=[...new Set(COUNTRIES.map(c=>c.region))].sort();
+  $("region").innerHTML='<option value="ALL">Toutes les régions</option>'+regions.map(r=>`<option>${r}</option>`).join("");
+}
+function rebuildPool(){
+  const region=$("region").value, inclMicro=$("micro").checked;
+  passDone.clear(); pending=[];
+  pool=COUNTRIES.filter(c=>featIndexByIso[c.iso_a3]!==undefined)
+    .filter(c=>region==="ALL"||c.region===region)
+    .filter(c=>inclMicro|| !c.micro);
+  $("pool").textContent=pool.length;
+  applyFills(); updateStats(); nextTurn();
+}
+function levelMastery(){
+  if(!pool.length) return 0;
+  const m=pool.filter(c=>rec(c.iso_a3).box>=3).length;
+  return Math.round(100*m/pool.length);
+}
+
+// ---------------- Leitner scheduling ----------------
+function pickNext(){
+  let remaining=pool.filter(c=>!passDone.has(c.iso_a3));
+  if(!remaining.length){ passDone.clear(); remaining=pool.slice(); announce=true; }
+  pending.forEach(p=>p.countdown--);
+  const ready=pending.find(p=>p.countdown<=0 && remaining.some(c=>c.iso_a3===p.iso));
+  if(ready){ pending=pending.filter(p=>p!==ready); return remaining.find(c=>c.iso_a3===ready.iso); }
+  const arr=remaining.filter(c=>c!==prev); const cs=arr.length?arr:remaining;
+  let tot=0; const ws=cs.map(c=>{const b=rec(c.iso_a3).box; const w=Math.pow(6-b,2)*(rec(c.iso_a3).seen?1:1.4); tot+=w; return w;});
+  let r=Math.random()*tot; for(let i=0;i<cs.length;i++){r-=ws[i]; if(r<=0)return cs[i];}
+  return cs[cs.length-1];
+}
+function schedule(iso,gap){ pending=pending.filter(p=>p.iso!==iso); pending.push({iso,countdown:gap}); }
+
+// ---------------- learn turn flow ----------------
+function nextTurn(){
+  if(cert) return;
+  clearMarks(); locked=false; $("nextBtn").style.display="none"; $("feedback").innerHTML="";
+  if(!pool.length){$("target").textContent="—";return;}
+  if(mode==="neighbors") return newNeighbors();
+  if(mode==="borders")  return newBorders();
+  current=pickNext(); if(!current){$("target").textContent="—";return;}
+  $("ask").textContent = mode==="country"?"Cliquez sur le pays :":"Cliquez sur le pays dont la capitale est :";
+  $("target").textContent = mode==="country"?current.common_name:current.capital;
+  if(announce){ feedback('<span style="color:var(--accent)">✦ Nouvelle manche — la carte a été entièrement complétée. On recommence.</span>'); announce=false; }
+}
+function onClick(d){
+  if(locked)return;
+  if(cert) return certClick(d);
+  if(mode==="neighbors"||mode==="borders") return multiClick(d);
+  if(!current)return; locked=true;
+  const r=rec(current.iso_a3); r.seen++;
+  const correct=d._c && d._c.iso_a3===current.iso_a3;
+  const tf=featOf(current.iso_a3);
+  if(correct){
+    r.correct++; r.box=Math.min(5,r.box+1); score++; streak++; best=Math.max(best,streak);
+    solved.add(current.iso_a3); passDone.add(current.iso_a3); mark(tf,"flash-good");
+    feedback(`<span style="color:var(--good)">✓ ${current.common_name}</span> `+ctx(current));
+  }else{
+    r.box=0; streak=0; schedule(current.iso_a3,2);
+    mark(d,"flash-bad"); mark(tf,"reveal");
+    feedback(`<span style="color:var(--bad)">✗ c'était ${d._c?d._c.common_name:d.properties.name}.</span> Réponse : <b>${current.common_name}</b> `+ctx(current));
+  }
+  if(showNeighbors&&tf) showNb(current.iso_a3);
+  revealNames(current.iso_a3);                 // affiche les noms sur la carte : réponse + voisins
+  prev=current; updateStats(); save();
+  $("nextBtn").style.display="inline-block";
+}
+function ctx(c){return `<span class="stat">capitale ${c.capital} · ${c.subregion}${c.disputed?' · <span style="color:var(--warn)">contesté</span>':''} · frontières : ${adjNames(c.iso_a3)||'—'}</span>`;}
+function adjNames(iso){return [...(adjIso[iso]||[])].map(i=>byIsoAll[i]?byIsoAll[i].common_name:null).filter(Boolean).sort().join(", ");}
+
+// ---------------- multi-answer (neighbors, borders) ----------------
+function newNeighbors(){
+  const cand=pool.filter(c=>adjIso[c.iso_a3]&&adjIso[c.iso_a3].size>=2);
+  if(!cand.length){$("target").textContent="(pas de casse-tête — élargissez la région)";return;}
+  const c=cand[Math.floor(Math.random()*cand.length)];
+  bAnswers=new Set(adjIso[c.iso_a3]); bFound=new Set(); clueIsos=[c.iso_a3];
+  $("ask").textContent="Cliquez sur chaque voisin de :"; $("target").textContent=c.common_name;
+  feedback(`<span class="stat">${bAnswers.size} voisin(s) terrestre(s). Le pays lui-même est entouré en orange.</span>`);
+  clearMarks(); mark(featOf(c.iso_a3),"clue");
+}
+function newBorders(){
+  let t=0;
+  while(t++<600){
+    const a=pool[Math.floor(Math.random()*pool.length)];
+    if(!adjIso[a.iso_a3]||!adjIso[a.iso_a3].size)continue;
+    const b=pool[Math.floor(Math.random()*pool.length)];
+    if(b.iso_a3===a.iso_a3||!adjIso[b.iso_a3])continue;
+    const common=[...adjIso[a.iso_a3]].filter(x=>adjIso[b.iso_a3].has(x)&&x!==a.iso_a3&&x!==b.iso_a3);
+    if(common.length){
+      bAnswers=new Set(common); bFound=new Set(); clueIsos=[a.iso_a3,b.iso_a3];
+      $("ask").textContent="Cliquez sur chaque pays frontalier des DEUX :";
+      $("target").textContent=`${a.common_name}  et  ${b.common_name}`;
+      feedback(`<span class="stat">${bAnswers.size} réponse(s). Pays indices entourés en orange.</span>`);
+      clearMarks(); mark(featOf(a.iso_a3),"clue"); mark(featOf(b.iso_a3),"clue");
+      return;
+    }
+  }
+  $("target").textContent="(pas de casse-tête — élargissez la région)";
+}
+function multiClick(d){
+  if(!d._c||!bAnswers.size)return; const iso=d._c.iso_a3;
+  if(clueIsos.includes(iso))return;
+  if(bAnswers.has(iso)){
+    if(bFound.has(iso))return;
+    bFound.add(iso); solved.add(iso); score++; mark(featOf(iso),"flash-good");
+    if(bFound.size>=bAnswers.size){
+      streak++; best=Math.max(best,streak); locked=true;
+      showLabels([...clueIsos, ...bAnswers]);
+      feedback(`<span style="color:var(--good)">✓ Terminé : ${[...bAnswers].map(i=>byIsoAll[i].common_name).join(", ")}</span>`);
+      $("nextBtn").style.display="inline-block";
+    }else feedback(`<span style="color:var(--good)">✓ ${d._c.common_name}.</span> <span class="stat">${bAnswers.size-bFound.size} restant(s).</span>`);
+    updateStats(); save();
+  }else{
+    streak=0; mark(d,"flash-bad"); updateStats();
+    feedback(`<span style="color:var(--bad)">✗ ${d._c.common_name} — ce n'est pas la bonne réponse.</span> <span class="stat">${bAnswers.size-bFound.size} restant(s).</span>`);
+    setTimeout(()=>{svg.selectAll("path").filter(x=>x===d).classed("flash-bad",false);applyFills();},650);
+  }
+}
+
+// ---------------- certification ----------------
+function startCert(){
+  const l=levelById(curLevel); if(l.mode==="locked")return;
+  const single=(mode==="country"||mode==="capital");
+  cert={single, total: single?Math.min(pool.length,60): CERT_PUZZLES, idx:0, correct:0, list:null, wrong:false, timer:null, tick:null};
+  if(single) cert.list=shuffle(pool.slice()).slice(0,cert.total);
+  $("certifyBtn").textContent="Annuler ✕"; $("nextBtn").style.display="none";
+  certNext();
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function certNext(){
+  clearTimers(); clearMarks(); locked=false;
+  if(cert.idx>=cert.total) return certEnd();
+  const n=cert.idx+1;
+  if(cert.single){
+    current=cert.list[cert.idx];
+    $("ask").innerHTML=`<span class="exam">CERTIFICATION ${n}/${cert.total}</span> · ${mode==="country"?"cliquez sur le pays :":"cliquez sur le pays de cette capitale :"}`;
+    $("target").textContent = mode==="country"?current.common_name:current.capital;
+    let left=CERT_TIME;
+    $("feedback").innerHTML=`<span class="exam">⏱ ${(left/1000).toFixed(1)}s</span>`;
+    cert.tick=setInterval(()=>{left-=100; if(left>=0)$("feedback").innerHTML=`<span class="exam">⏱ ${(left/1000).toFixed(1)}s</span>`;},100);
+    cert.timer=setTimeout(()=>certAnswer(false,null),CERT_TIME);
+  }else{
+    cert.wrong=false;
+    (mode==="neighbors"?newNeighbors:newBorders)();
+    $("ask").innerHTML=`<span class="exam">CERTIFICATION ${n}/${cert.total}</span> · ${$("ask").textContent}`;
+  }
+}
+function certClick(d){
+  if(cert.single){ if(locked)return; certAnswer(d._c&&d._c.iso_a3===current.iso_a3, d); return; }
+  // multi-réponses pendant la certification
+  if(!d._c||!bAnswers.size)return; const iso=d._c.iso_a3;
+  if(clueIsos.includes(iso))return;
+  if(bAnswers.has(iso)){ if(bFound.has(iso))return; bFound.add(iso); mark(featOf(iso),"flash-good");
+    if(bFound.size>=bAnswers.size){ if(!cert.wrong)cert.correct++; cert.idx++; feedback(`<span class="exam">${cert.wrong?'✗ avec erreurs':'✓ parfait'} — suivant…</span>`); setTimeout(certNext,700); }
+  } else { cert.wrong=true; mark(d,"flash-bad"); setTimeout(()=>{svg.selectAll("path").filter(x=>x===d).classed("flash-bad",false);applyFills();},400); }
+}
+function certAnswer(correct, d){
+  clearTimers(); locked=true;
+  const tf=featOf(current.iso_a3);
+  if(correct){cert.correct++; mark(tf,"flash-good");} else { if(d)mark(d,"flash-bad"); mark(tf,"reveal"); }
+  cert.idx++;
+  setTimeout(certNext,450);
+}
+function certEnd(){
+  clearTimers();
+  const acc=cert.correct/cert.total; const passed=acc>=CERT_ACC;
+  const l=levelById(curLevel);
+  if(passed && !isCertified(curLevel)){ prog.__cert.push(curLevel); save(); }
+  cert=null; $("certifyBtn").textContent="Certifier ▶"; renderLadder();
+  const next=levelById(curLevel+1);
+  feedback(`<span class="exam">${passed?'✓ CERTIFIÉ':'✗ PAS ENCORE'} — ${l.name} : ${Math.round(acc*100)}% (${CERT_ACC*100}% requis).</span> `+
+    (passed?(next?`Niveau N${next.id} ${next.name}${next.mode==='locked'?' (bientôt disponible)':''} débloqué.`:"Rang maximum atteint."):"Continuez à vous entraîner, puis réessayez."));
+  clearMarks(); locked=false; $("nextBtn").style.display="inline-block";
+}
+function endCert(){ if(cert){clearTimers(); cert=null; $("certifyBtn").textContent="Certifier ▶";} }
+function clearTimers(){ if(cert){clearTimeout(cert.timer);clearInterval(cert.tick);} }
+
+// ---------------- rendering ----------------
+function mark(feat,cls){ if(feat) svg.selectAll("path").filter(x=>x===feat).classed(cls,true); }
+function showNb(iso){
+  const set=adjIso[iso]; if(!set)return;
+  svg.selectAll("path").filter(x=>x&&x._c&&set.has(x._c.iso_a3)).each(function(x){
+    const s=d3.select(this); if(!s.classed("reveal")&&!s.classed("flash-good"))s.classed("neighbor",true);
+  });
+}
+function clearMarks(){ ["flash-good","flash-bad","reveal","neighbor","clue"].forEach(c=>svg.selectAll("path").classed(c,false)); applyFills(); clearLabels(); }
+// ---- étiquettes des pays sur la carte ----
+function showLabels(isos){
+  if(!gLabels)return;
+  const feats=isos.map(i=>featOf(i)).filter(f=>f&&f._c);
+  gLabels.selectAll("text").data(feats,d=>d._i).join("text")
+    .attr("transform",d=>{const c=path.centroid(d); return isFinite(c[0])?`translate(${c[0]},${c[1]})`:"translate(-9999,-9999)";})
+    .attr("font-size",(10/curK)+"px").attr("stroke-width",(2.4/curK)+"px")
+    .text(d=>d._c.common_name);
+}
+function revealNames(iso){
+  const s=new Set([iso]);
+  (adjIso[iso]||[]).forEach(n=>{ s.add(n); (adjIso[n]||[]).forEach(m=>s.add(m)); }); // deux cercles de voisins
+  const sub=byIsoAll[iso]&&byIsoAll[iso].subregion;                                   // + toute la sous-région pour se repérer
+  if(sub) COUNTRIES.forEach(c=>{ if(c.subregion===sub && featIndexByIso[c.iso_a3]!==undefined) s.add(c.iso_a3); });
+  showLabels([...s]);
+}
+function allIsos(){ return features.filter(f=>f._c).map(f=>f._c.iso_a3); }
+function clearLabels(){ if(!gLabels)return; gLabels.selectAll("text").remove(); if($("labels").checked) showLabels(allIsos()); }
+function applyFills(){
+  const heat=$("heat").checked, poli=$("political").checked;
+  svg.selectAll("path").each(function(d){
+    const s=d3.select(this);
+    if(s.classed("flash-good")||s.classed("flash-bad")||s.classed("reveal")||s.classed("neighbor")||s.classed("clue"))return;
+    s.classed("solved", !!(d._c && solved.has(d._c.iso_a3)));
+    if(d._c && heat) s.style("fill",HEAT[rec(d._c.iso_a3).box]);
+    else if(poli) s.style("fill",polColor(d));
+    else s.style("fill",null);
+  });
+}
+function feedback(h){$("feedback").innerHTML=h;}
+function updateStats(){ $("score").textContent=score; $("streak").textContent=streak; $("best").textContent=best;
+  $("seen").textContent=passDone.size; $("mastery").textContent=levelMastery()+"%"; }
+
+// ---------------- controls ----------------
+$("certifyBtn").onclick=()=>{ if(cert){endCert();nextTurn();} else startCert(); };
+$("nextBtn").onclick=()=>{ if(!cert) nextTurn(); };
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Enter")return;
+  if(!cert && $("nextBtn").style.display!=="none"){ e.preventDefault(); nextTurn(); }
+});
+$("quizMode").onchange=e=>{ selectLevel(e.target.value==="capital"?2:1); };
+$("micro").onchange=rebuildPool;
+$("region").onchange=rebuildPool;
+$("heat").onchange=applyFills;
+$("political").onchange=applyFills;
+$("showNb").onchange=e=>showNeighbors=e.target.checked;
+$("labels").onchange=clearLabels;
+$("reset").onclick=()=>{const keep=confirm("Réinitialiser TOUTE la progression, y compris les rangs certifiés ? Annuler = conserver les rangs, effacer seulement la session en cours.");
+  if(keep){prog={__cert:[]};} else {Object.keys(prog).forEach(k=>{if(k!=='__cert')delete prog[k];});}
+  solved=new Set();pending=[];passDone=new Set();score=0;streak=0;best=0;save();renderLadder();updateStats();applyFills();nextTurn();};
+</script>
+</body>
+</html>
